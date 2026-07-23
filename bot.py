@@ -54,6 +54,10 @@ async def login(interaction: discord.Interaction, username: str, password: str) 
     if not isinstance(interaction.channel, discord.DMChannel):
         await __send_error_embed(interaction, title="Invalid location", desc=f"Please use this command in {BOT_NAME}'s DMs")
         return
+
+    if logic.is_signed_in(interaction.user.id):
+        await __send_error_embed(interaction, title="Already Signed In", desc="Please sign out first if you wish to sign in again")
+        return
     
     body: dict = {
         "nesicaId": username,
@@ -70,8 +74,10 @@ async def login(interaction: discord.Interaction, username: str, password: str) 
         card: str = user["card"]
         cookie: str = json["cookie"]
 
-        await logic.save_user(userId=interaction.user.id, card=card, cookie=cookie)
-        await __send_embed(interaction, title="Successfully logged in!", desc=f"Welcome, {user["name"]}", color=0x008000)
+        if logic.save_user(userId=interaction.user.id, card=card, cookie=cookie):
+            await __send_embed(interaction, title="Successfully logged in!", desc=f"Welcome, {user["name"]}", color=0x008000)
+        else:
+            await __send_error_embed(interaction, title="Failed to save information to database", desc="Please try again in a few minutes")
     except Exception as e:
         print(e)
         await __send_error_embed(interaction, title="An error occured retrieving account details", desc="Please try again in a minute", ephemeral=False)
@@ -86,7 +92,7 @@ async def signout(interaction: discord.Interaction):
 
 @client.tree.command(name="diver", description="See detailed information about your account, including your scores.")
 async def diver(interaction: discord.Interaction) -> None:
-    card: str | None = await logic.get_card_id(interaction.user.id)
+    card: str | None = logic.get_card_id(interaction.user.id)
     if card == None:
         await __send_error_embed(interaction, title="You need to be signed in to use this command.", desc=f"Type /login in your DMs with {BOT_NAME}")
         return
@@ -111,8 +117,10 @@ async def diver(interaction: discord.Interaction) -> None:
 
     for song in user.get("ratedScores", {}):
         # TODO - change from song id to song name somehow
+        # TODO - get score information from "scores" (figure out faster way than O(n^2)?)
         # TODO - make response pretty instead of plaintext
-        msg += f"{song.get("_id")}- Rate: {song.get("rate")}\n"
+        chartId: str = song.get("chart", {}).get("_id")
+        msg += f"{chartId}- Rate: {song.get("rate")}\n"
     
     await interaction.response.send_message(msg)
 
